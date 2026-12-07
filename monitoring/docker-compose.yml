@@ -96,8 +96,7 @@ services:
       - "127.0.0.1:9121:9121"
     networks: [queue, monitoring]
     logging: *logging
-  renderer:
-    image: grafana/grafana-image-renderer:latest
+
   grafana:
     image: dhi.io/grafana:${GRAFANA_TAG}
     container_name: grafana
@@ -114,8 +113,6 @@ services:
       GF_PATHS_PROVISIONING: /etc/grafana/provisioning
       GF_PLUGINS_ALLOW_LOADING_UNSIGNED_PLUGINS: "loki,prometheus"
       GF_LOG_MODE: console   # logs go to `docker logs`
-      GF_RENDERING_SERVER_URL: http://renderer:8081/render
-      GF_RENDERING_CALLBACK_URL: http://grafana:3000/
     secrets: [grafana_admin_password]
     tmpfs:
       - /tmp:uid=65532,gid=65532,mode=1777
