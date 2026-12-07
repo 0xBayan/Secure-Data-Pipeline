@@ -21,7 +21,6 @@ services:
     <<: *hardened
     pull_policy: always
     image: localhost:5000/grype-scanner:1.0
-    depends_on: [socket-proxy-grype]
     init: true
     environment:
       GRYPE_DB_CACHE_DIR: /cache/grype
