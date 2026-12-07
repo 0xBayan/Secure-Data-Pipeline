@@ -1,0 +1,9 @@
+user default on #<default-sha256-hash> ~* &* +@all
+
+user healthcheck on nopass -@all +ping
+
+user generator on #<generator-sha256-hash> ~events -@all +xadd +xlen +ping
+
+user worker on #<worker-sha256-hash> ~events -@all +xreadgroup +xgroup|create  +xack +xautoclaim +xpending +xdel +ping +multi +exec +discard
+
+user exporter on #<exporter-sha256-hash> +client +ping +info +config|get +slowlog +latency +memory +scan +xinfo +select +type allkeys
