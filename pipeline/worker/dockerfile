@@ -1,0 +1,22 @@
+ARG PYTHON_DEV_IMAGE
+ARG PYTHON_IMAGE
+# ---- Build stage: has a shell and pip ----
+FROM ${PYTHON_DEV_IMAGE} AS build
+RUN python -m pip install --no-cache-dir --target /deps \
+    redis==8.1.0 \
+    sqlalchemy==2.1.9 \
+    psycopg2-binary==2.9.12
+
+# ---- Runtime stage: no shell, runs as non-root ----
+FROM ${PYTHON_IMAGE}
+WORKDIR /worker
+
+COPY --from=build /deps /deps
+COPY --chown=65532:65532 worker.py ./models.py ./
+
+ENV PYTHONPATH=/deps \
+    PYTHONDONTWRITEBYTECODE=1
+
+USER 65532:65532
+
+CMD ["python", "worker.py"]
