@@ -277,10 +277,9 @@ def parse_args() -> Args:
     p = argparse.ArgumentParser(description="Consume sensor events from Redis, clean them, store them in Postgres.")
     p.add_argument("--stream", default="events", help="Redis stream name")
     p.add_argument("--group", default="workers", help="Redis consumer group")
-    p.add_argument("--consumer", default=f"worker-{socket.gethostname()}", help="consumer name; keep it stable so a restart picks up its own unfinished entries")
-    p.add_argument("--batch-size", type=int, default=50, help="entries per Postgres transaction")
-    p.add_argument("--window", type=float, default=300.0, help="max seconds away a neighbouring reading may be to repair a value")
-    p.add_argument("--env-file", default=".env", help="file with REDIS_* and POSTGRES_* settings")
+    p.add_argument("--consumer", default=os.getenv("CONSUMER_NAME", f"worker-{socket.gethostname()}"), help="consumer name; keep it stable so a restart picks up its own unfinished entries")
+    p.add_argument("--batch-size", type=int, default=int(os.getenv("BATCH_SIZE", "50")), help="entries per Postgres transaction")
+    p.add_argument("--window", type=float, default=float(os.getenv("WINDOW", "300")), help="max seconds away a neighbouring reading may be to repair a value")
     return p.parse_args(namespace=Args())
 
 

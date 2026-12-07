@@ -265,11 +265,10 @@ def run(
         
 def parse_args() -> Args:
     p = argparse.ArgumentParser(description="Generate sensor events and send them to a Redis stream.")
-    p.add_argument("--rate", type=float, default=5, help="events per second (0 = as fast as possible)")
-    p.add_argument("--count", type=int, default=0, help="stop after this many events (0 = until Ctrl-C)")
-    p.add_argument("--seed", type=int, help="same seed = same events")
+    p.add_argument("--rate", type=float, default=float(os.getenv("EVENTS_IN_SECOND", "5")), help="events per second (0 = as fast as possible)")
+    p.add_argument("--count", type=int, default=int(os.getenv("MAX_EVENTS", "0")), help="stop after this many events (0 = until Ctrl-C)")
+    p.add_argument("--seed", type=int, default=os.getenv("SEED", None), help="same seed = same events")
     p.add_argument("--stream", default="events", help="Redis stream name")
-    p.add_argument("--env-file", default=".env", help="file with REDIS_PASSWORD etc.")
     p.add_argument("--dry-run", action="store_true", help="print events instead of sending them")
     return p.parse_args(namespace=Args())
 
@@ -286,7 +285,6 @@ def main() -> None:
         password_file = os.getenv("REDIS_PASSWORD_FILE", "/run/secrets/redis_generator_password")
         with open(password_file, 'r', encoding='utf-8') as f:
             password = f.read().strip()
-        log.error(f"password_set={bool(password)}")
         client = redis.Redis(
             host=host, 
             port=port, 
