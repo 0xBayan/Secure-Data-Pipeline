@@ -16,7 +16,6 @@ from prometheus_client import CollectorRegistry, Gauge, push_to_gateway, pushadd
 PUSHGATEWAY_URL = os.getenv("PUSHGATEWAY_URL", "http://pushgateway:9091")
 REPORT_DIR = Path(os.getenv("REPORT_DIR", "/reports"))
 SCAN_INTERVAL = int(os.getenv("SCAN_INTERVAL", "86400"))  # seconds between scans; 0 = scan once and exit
-SCAN_SOURCE = os.getenv("SCAN_SOURCE", "docker")  # docker | registry | "" (let grype decide)
 SCAN_TIMEOUT = int(os.getenv("SCAN_TIMEOUT", "900"))  # seconds before one grype run is killed
 DETAIL_SEVERITIES = [s.strip() for s in os.getenv("DETAIL_SEVERITIES", "Critical,High,Medium").split(",")]
 DETAIL_MAX = int(os.getenv("DETAIL_MAX", "200"))  # max CVE rows per image, worst CVSS first
