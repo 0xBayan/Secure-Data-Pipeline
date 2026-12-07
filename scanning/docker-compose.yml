@@ -1,0 +1,50 @@
+name: grype-scanner
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  pids_limit: 200
+  ulimits:
+    nofile: { soft: 4096, hard: 8192 }
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+services:
+  grype:
+    build:
+      context: .
+      args:
+        GRYPE_IMAGE: dhi.io/grype:${GRYPE_TAG}
+        ALPINE_IMAGE: dhi.io/alpine-base:${ALPINE_TAG}
+    container_name: grype
+    <<: *hardened
+    pull_policy: always
+    image: localhost:5000/grype-scanner:1.0
+    depends_on: [socket-proxy-grype]
+    init: true
+    environment:
+      GRYPE_DB_CACHE_DIR: /cache/grype
+      GRYPE_DB_AUTO_UPDATE: "false"
+      PUSHGATEWAY_URL: http://pushgateway:9091
+      SCAN_INTERVAL: "18000"        # 5 hours
+      SCAN_SOURCE: docker
+      SCAN_TIMEOUT: "900"
+      DETAIL_MAX: "200"
+    volumes:
+      - grype-cache:/cache/grype
+      - grype-reports:/reports
+      - ./images.txt:/config/images.txt:ro
+      - ../sbom-signer/sbom-output:/sboms:ro
+    tmpfs: [/tmp]
+    networks: [scanning, default]
+    cap_drop: [ALL]
+    logging: *logging
+
+networks:
+  scanning: { name: scanning, external: true }
+
+volumes:
+  grype-cache:
+  grype-reports:
+  
