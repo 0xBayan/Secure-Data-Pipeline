@@ -1,0 +1,57 @@
+services:
+  registry:
+    env_file: ../renovate/output/versions.env
+    image: dhi.io/harbor-registry:${REGISTRY_TAG}
+    ports:
+      - "127.0.0.1:5000:5000"         # reachable from your machine as localhost:5000
+    volumes:
+      - registry-data:/var/lib/registry
+      - ./registry-config.yml:/etc/registry/config.yml:ro
+    restart: unless-stopped
+  docker-socket-proxy:
+    env_file: ../renovate/output/versions.env
+    image: tecnativa/docker-socket-proxy:${DOCKER_SOCKET_PROXY_TAG}
+    restart: unless-stopped
+    environment:
+      IMAGES: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+  sbom-signer:
+    build:
+      context: .
+      args:
+        PYTHON_IMAGE: dhi.io/python:${PYTHON_TAG}
+        SYFT_IMAGE: dhi.io/syft:${SYFT_TAG:?SYFT_TAG is not set}
+        COSIGN_IMAGE: dhi.io/cosign:${COSIGN_TAG}
+    pull_policy: always
+    image: localhost:5000/sbom-signer:1.0
+    depends_on:
+      - docker-socket-proxy
+      - registry
+    environment:
+      DOCKER_HOST: tcp://docker-socket-proxy:2375
+      LOCAL_REGISTRY: localhost:5000          # registry name, what docker push to
+      LOCAL_REGISTRY_INTERNAL: registry:5000  # the same registry, as seen from this container
+      REGISTRY_INSECURE: "true"               
+      SIGN_TLOG: "false"                      # "false" = offline signing, nothing sent to the public Rekor log
+      RUN_INTERVAL: "0"                       # 0 = run once and exit
+    secrets:
+      - cosign_key
+      - cosign_pub
+      - cosign_password
+    volumes:
+      - ./sbom-output:/output
+      - ./verify-policy.json:/config/verify-policy.json:ro
+
+secrets:
+  cosign_key:
+    file: ../.secrets/cosign.key
+  cosign_pub:
+    file: ../.secrets/cosign.pub
+  cosign_password:
+    file: ../.secrets/cosign_password
+
+volumes:
+  registry-data:
+  sbom-output:
