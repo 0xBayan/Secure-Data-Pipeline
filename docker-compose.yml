@@ -70,7 +70,7 @@ services:
     secrets: [warehouse_superuser_password, worker_db_password]
     volumes:
       - ./db/01-init.sql:/init/01-init.sql:ro
-      - ./db/roles.sql:/init/roles.sql:ro
+      - ./db/02-roles.sql:/init/roles.sql:ro
     entrypoint: ["sh", "-c"]
     command:
       - |
