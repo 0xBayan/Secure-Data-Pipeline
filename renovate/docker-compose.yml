@@ -1,0 +1,24 @@
+services:
+  renovate-updater:
+    build:
+      context: .
+      args: 
+        RENOVATE_IMAGE: dhi.io/renovate:${RENOVATE_TAG}
+        ALPINE_IMAGE: dhi.io/alpine-base:${ALPINE_TAG}
+    pull_policy: always
+    image: localhost:5000/renovate-updater:1.0
+    environment:
+      DHI_USER_FILE: /run/secrets/dhi_user
+      DHI_PASSWORD_FILE: /run/secrets/dhi_password
+    secrets:
+      - dhi_user
+      - dhi_password
+    volumes:
+      - ./:/repo:ro
+      - ./output:/output
+
+secrets:
+  dhi_user:
+    file: ../.secrets/dhi_user
+  dhi_password:
+    file: ../.secrets/dhi_password
