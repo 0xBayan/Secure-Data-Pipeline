@@ -33,7 +33,6 @@ services:
     volumes:
       - grype-cache:/cache/grype
       - grype-reports:/reports
-      - ./images.txt:/config/images.txt:ro
       - ../sbom-signer/sbom-output:/sboms:ro
     tmpfs: [/tmp]
     networks: [scanning, default]
