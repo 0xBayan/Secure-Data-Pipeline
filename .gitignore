@@ -10,5 +10,6 @@ wheels/
 launcher.log
 .launcher_state.json
 reports/
+sbom-signer/sbom-output/
 # Virtual environments
 .venv
