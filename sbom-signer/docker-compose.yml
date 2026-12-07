@@ -24,7 +24,6 @@ services:
         PYTHON_IMAGE: dhi.io/python:${PYTHON_TAG}
         SYFT_IMAGE: dhi.io/syft:${SYFT_TAG:?SYFT_TAG is not set}
         COSIGN_IMAGE: dhi.io/cosign:${COSIGN_TAG}
-    pull_policy: always
     image: localhost:5000/sbom-signer:1.0
     depends_on:
       - docker-socket-proxy
@@ -42,7 +41,6 @@ services:
       - cosign_password
     volumes:
       - ./sbom-output:/output
-      - ./verify-policy.json:/config/verify-policy.json:ro
 
 secrets:
   cosign_key:

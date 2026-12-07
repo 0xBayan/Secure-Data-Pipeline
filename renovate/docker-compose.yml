@@ -5,7 +5,6 @@ services:
       args: 
         RENOVATE_IMAGE: dhi.io/renovate:${RENOVATE_TAG}
         ALPINE_IMAGE: dhi.io/alpine-base:${ALPINE_TAG}
-    pull_policy: always
     image: localhost:5000/renovate-updater:1.0
     environment:
       DHI_USER_FILE: /run/secrets/dhi_user
