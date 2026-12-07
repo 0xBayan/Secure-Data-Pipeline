@@ -1,0 +1,198 @@
+name: secure-pipeline
+
+# hardening shared by every container
+
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  read_only: true
+  pids_limit: 100
+  ulimits:
+    nofile: {soft: 1024, hard: 2048}
+
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+
+services:
+  warehouse:
+    image: dhi.io/postgres:${POSTGRES_TAG}  
+    <<: *hardened
+    container_name: warehouse
+    command:
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - log_connections=on
+      - -c
+      - log_disconnections=on
+      - -c
+      - max_connections=20
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_error_statement=panic
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_PASSWORD_FILE: /run/secrets/warehouse_superuser_password
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      WORKER_DB_USER: ${WORKER_DB_USER:-worker}
+      WORKER_DB_PASSWORD_FILE: /run/secrets/worker_db_password
+    secrets: [warehouse_superuser_password, worker_db_password]
+    tmpfs:
+      - /tmp
+      - /run/postgresql:uid=70,gid=70,mode=0775
+    networks:
+      - db
+    volumes:
+      - pg_warehouse_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    logging: *logging
+  db-init:
+    image: dhi.io/postgres:${POSTGRES_TAG}
+    container_name: db-init
+    depends_on:
+      warehouse:
+        condition: service_healthy
+    networks: [db]
+    environment:
+      PGHOST: warehouse
+      PGUSER: ${POSTGRES_USER}
+      PGDATABASE: ${POSTGRES_DB}
+      WORKER_DB_USER: ${WORKER_DB_USER:-worker}
+    secrets: [warehouse_superuser_password, worker_db_password]
+    volumes:
+      - ./db/01-init.sql:/init/01-init.sql:ro
+      - ./db/roles.sql:/init/roles.sql:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        export PGPASSWORD="$$(cat /run/secrets/warehouse_superuser_password)"
+        WPW="$$(cat /run/secrets/worker_db_password)"
+        psql -v ON_ERROR_STOP=1 -f /init/01-init.sql
+        psql -v ON_ERROR_STOP=1 -v wuser="$$WORKER_DB_USER" -v wpw="$$WPW" -f /init/roles.sql
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  redis:
+    image: dhi.io/redis:${REDIS_TAG}
+    <<: *hardened
+    container_name: redis
+    command:
+      - redis-server
+      - --aclfile
+      - /run/secrets/redis_acl
+      # Durability
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-100mb}
+      - --maxmemory-policy
+      - noeviction
+      - --protected-mode
+      - "yes"
+      - --maxclients
+      - "5"
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    secrets: [redis_acl, redis_default_password]
+    networks:
+      - queue
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "--user", "healthcheck", "--no-auth-warning", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    logging: *logging
+  generator:
+    build: 
+      context: ./pipeline/data_generator
+      args:
+        PYTHON_IMAGE: dhi.io/python:${PYTHON_TAG}
+        PYTHON_DEV_IMAGE: dhi.io/python:${PYTHON_DEV_TAG}
+    pull_policy: always
+    container_name: data-generator
+    image: localhost:5000/data-generator:1.0
+    <<: *hardened
+    environment:
+      PYTHONUNBUFFERED: "1"
+      REDIS_HOST: redis
+      REDIS_USERNAME: generator
+      REDIS_PASSWORD_FILE: /run/secrets/redis_generator_password
+      EVENTS_IN_SECOND: ${EVENTS_IN_SECOND:-5}
+      MAX_EVENTS: ${MAX_EVENTS:-10000}
+      SEED: ${SEED:-10}
+    secrets: [redis_generator_password]
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks: [queue]
+    cpus: 0.5
+    mem_limit: 128m
+    restart: on-failure:5
+    logging: *logging
+  worker:
+    build:
+      context: ./pipeline/worker
+      args:
+        PYTHON_IMAGE: dhi.io/python:${PYTHON_TAG}
+        PYTHON_DEV_IMAGE: dhi.io/python:${PYTHON_DEV_TAG}
+    pull_policy: always
+    container_name: worker
+    image: localhost:5000/worker:1.0
+    <<: *hardened
+    environment:
+      PYTHONUNBUFFERED: "1"
+      REDIS_HOST: redis
+      REDIS_USERNAME: worker
+      REDIS_PASSWORD_FILE: /run/secrets/redis_worker_password
+      POSTGRES_HOST: warehouse
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_USER: ${WORKER_DB_USER:-worker}  
+      POSTGRES_PASSWORD_FILE: /run/secrets/worker_db_password
+      BATCH_SIZE: 10
+      WINDOW: 300.0
+    secrets: [worker_db_password, redis_worker_password]
+    networks:
+      - queue
+      - db
+    depends_on:
+      redis:
+        condition: service_healthy
+      warehouse:
+        condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
+    cpus: 0.5
+    mem_limit: 256m
+    restart: on-failure:5
+    logging: *logging
+
+networks:
+  queue: { name: queue, internal: true }                # generator <-> redis <-> worker
+  db: { name: db, internal: true }                   # worker <-> postgres
+
+volumes:
+  pg_warehouse_data:
+  redis_data:
+
+secrets:
+  warehouse_superuser_password: { file: ./.secrets/postgres_superuser_password }
+  worker_db_password:           { file: ./.secrets/worker_db_password }
+  redis_generator_password:     { file: ./.secrets/redis_generator_password }
+  redis_worker_password:        { file: ./.secrets/redis_worker_password }
+  redis_acl:                    { file: ./.secrets/redis_acl }
+  redis_default_password:       { file: ./.secrets/redis_default_password }
