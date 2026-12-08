@@ -47,10 +47,9 @@ services:
       - --whitelisted_container_labels=com.docker.compose.service,com.docker.compose.project
       - --disable_metrics=disk,diskIO
     volumes:
-      - /:/rootfs:ro
-      - /var/run:/var/run:ro
-      - /sys:/sys:ro
-      - /var/lib/docker/:/var/lib/docker:ro
+      - /proc:/rootfs/proc:ro          # per-container network stats
+      - /sys:/sys:ro                   # cgroups: CPU and memory
+      - /var/lib/docker:/var/lib/docker:ro
     tmpfs: [/tmp]
     depends_on: [socket-proxy]
     networks: [monitoring]
